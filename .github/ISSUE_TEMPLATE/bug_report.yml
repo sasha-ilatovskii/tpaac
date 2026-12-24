@@ -1,0 +1,64 @@
+name: Bug report
+description: Report a reproducible problem in TPAAC
+title: "bug: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for taking the time to report a TPAAC problem.
+  - type: input
+    id: version
+    attributes:
+      label: TPAAC version
+      description: Output from `tpaac version`, or the commit SHA.
+      placeholder: v0.1.0
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, architecture, and Go version if building from source.
+      placeholder: macOS 15 arm64; Go 1.25.4
+    validations:
+      required: true
+  - type: input
+    id: touchosc
+    attributes:
+      label: TouchOSC version
+      description: Include this when the generated document behaves differently in TouchOSC.
+      placeholder: 1.5.4.269
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction steps
+      description: Provide a minimal project or source excerpt when possible.
+      placeholder: |
+        1. Run `tpaac validate ...`
+        2. Run `tpaac build ...`
+        3. Open the generated document...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior and diagnostics
+      description: Paste the full error or diagnostic output. Remove secrets and private paths.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and pull requests.
+          required: true
+        - label: This report does not disclose a security vulnerability.
+          required: true

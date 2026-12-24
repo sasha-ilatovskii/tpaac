@@ -1,0 +1,17 @@
+__pycache__/
+.tpaac/
+lua-out/
+dist/
+*.tosc
+*.yaml
+
+templates/**/.tpaac/
+templates/**/lua-out/
+templates/**/dist/
+templates/**/*.tosc
+templates/**/*.yaml
+node_modules
+.vscode
+/tpaac
+analysis
+.DS_Store

@@ -1,0 +1,93 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+      - run: go vet ./...
+      - name: Validate and build templates
+        shell: bash
+        run: |
+          for project in templates/*/project.jsonnet; do
+            name="$(basename "$(dirname "$project")")"
+            go run ./cmd/tpaac validate "$project"
+            go run ./cmd/tpaac build "$project" --out "${RUNNER_TEMP}/${name}.tosc"
+          done
+
+  smoke:
+    needs: test
+    strategy:
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: mkdir -p ./dist && go build -o ./dist/tpaac ./cmd/tpaac
+      - run: ./dist/tpaac validate ./templates/basic/project.jsonnet
+      - run: ./dist/tpaac build ./templates/basic/project.jsonnet --out ./dist/project.tosc
+
+  release:
+    needs: smoke
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - goos: darwin
+            goarch: arm64
+          - goos: darwin
+            goarch: amd64
+          - goos: linux
+            goarch: amd64
+          - goos: linux
+            goarch: arm64
+          - goos: windows
+            goarch: amd64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp LICENSE NOTICE dist/
+          version="${GITHUB_REF_NAME}"
+          name="tpaac_${version}_${{ matrix.goos }}_${{ matrix.goarch }}"
+          ext=""
+          if [ "${{ matrix.goos }}" = "windows" ]; then ext=".exe"; fi
+          GOOS="${{ matrix.goos }}" GOARCH="${{ matrix.goarch }}" go build -ldflags "-X main.version=${version}" -o "dist/tpaac${ext}" ./cmd/tpaac
+          if [ "${{ matrix.goos }}" = "windows" ]; then
+            (cd dist && zip "${name}.zip" "tpaac${ext}" LICENSE NOTICE)
+          else
+            (cd dist && tar -czf "${name}.tar.gz" tpaac LICENSE NOTICE)
+          fi
+      - name: Checksums
+        shell: bash
+        run: |
+          cd dist
+          shasum -a 256 *.tar.gz *.zip > checksums_${{ matrix.goos }}_${{ matrix.goarch }}.txt 2>/dev/null || true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/checksums_*.txt
