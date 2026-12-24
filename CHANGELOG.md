@@ -5,7 +5,12 @@ All notable changes to TPAAC are documented in this file. Entries under
 
 ## Unreleased
 
+## v0.1.0 - 2026-12-24
+
 ### Added
+
+- Prebuilt release binaries for macOS (`arm64`, `amd64`), Windows (`amd64`,
+  `arm64`), and Linux (`amd64`, `arm64`) with a combined SHA-256 `checksums.txt`.
 
 - Apache License 2.0, contribution and security guidance, a transparent funding
   policy, and GitHub Sponsors configuration.

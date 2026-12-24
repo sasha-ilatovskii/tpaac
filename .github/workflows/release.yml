@@ -34,38 +34,49 @@ jobs:
         os:
           - ubuntu-latest
           - macos-latest
+          - windows-latest
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: mkdir -p ./dist && go build -o ./dist/tpaac ./cmd/tpaac
-      - run: ./dist/tpaac validate ./templates/basic/project.jsonnet
-      - run: ./dist/tpaac build ./templates/basic/project.jsonnet --out ./dist/project.tosc
+      - name: Build and smoke test CLI
+        shell: bash
+        run: |
+          mkdir -p ./dist
+          ext=""
+          if [ "${RUNNER_OS}" = "Windows" ]; then ext=".exe"; fi
+          go build -ldflags "-X main.version=${GITHUB_REF_NAME}" -o "./dist/tpaac${ext}" ./cmd/tpaac
+          "./dist/tpaac${ext}" version
+          "./dist/tpaac${ext}" validate ./templates/basic/project.jsonnet
+          "./dist/tpaac${ext}" build ./templates/basic/project.jsonnet --out ./dist/project.tosc
 
-  release:
+  build:
     needs: smoke
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         include:
           - goos: darwin
             goarch: arm64
           - goos: darwin
             goarch: amd64
+          - goos: windows
+            goarch: amd64
+          - goos: windows
+            goarch: arm64
           - goos: linux
             goarch: amd64
           - goos: linux
             goarch: arm64
-          - goos: windows
-            goarch: amd64
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Build
+      - name: Build archive
         shell: bash
         run: |
           mkdir -p dist
@@ -74,20 +85,44 @@ jobs:
           name="tpaac_${version}_${{ matrix.goos }}_${{ matrix.goarch }}"
           ext=""
           if [ "${{ matrix.goos }}" = "windows" ]; then ext=".exe"; fi
-          GOOS="${{ matrix.goos }}" GOARCH="${{ matrix.goarch }}" go build -ldflags "-X main.version=${version}" -o "dist/tpaac${ext}" ./cmd/tpaac
+          CGO_ENABLED=0 GOOS="${{ matrix.goos }}" GOARCH="${{ matrix.goarch }}" \
+            go build -trimpath -ldflags "-s -w -X main.version=${version}" \
+            -o "dist/tpaac${ext}" ./cmd/tpaac
           if [ "${{ matrix.goos }}" = "windows" ]; then
-            (cd dist && zip "${name}.zip" "tpaac${ext}" LICENSE NOTICE)
+            (cd dist && zip -q "${name}.zip" "tpaac${ext}" LICENSE NOTICE)
           else
             (cd dist && tar -czf "${name}.tar.gz" tpaac LICENSE NOTICE)
           fi
-      - name: Checksums
+          rm -f "dist/tpaac${ext}" dist/LICENSE dist/NOTICE
+      - name: Upload archive artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download release archives
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Generate checksums
         shell: bash
         run: |
           cd dist
-          shasum -a 256 *.tar.gz *.zip > checksums_${{ matrix.goos }}_${{ matrix.goarch }}.txt 2>/dev/null || true
-      - uses: softprops/action-gh-release@v2
+          sha256sum *.tar.gz *.zip > checksums.txt
+          cat checksums.txt
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
+          generate_release_notes: true
           files: |
             dist/*.tar.gz
             dist/*.zip
-            dist/checksums_*.txt
+            dist/checksums.txt
